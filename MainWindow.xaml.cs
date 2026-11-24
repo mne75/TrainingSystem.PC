@@ -696,10 +696,64 @@ public partial class MainWindow : Window
         return result;
     }
 
+    // =====================================================================
+    // Orientering i 3D
+    //
+    // IMU'en sidder drejet i proben, så "ingen rotation" fra sensoren er ikke den stilling,
+    // proben bruges i. Med "Nulstil orientering" gemmes den aktuelle stilling som nulpunkt,
+    // og derefter vises kun drejningen væk fra nulpunktet. Det er kun visningen, der ændres:
+    // rådata gemmes, som sensoren sendte dem.
+    // =====================================================================
+
+    /// <summary>Sensorens orientering i det øjeblik, der blev trykket "Nulstil orientering".</summary>
+    private Quaternion? _orientationZero;
+
+    private void ZeroOrientationButton_Click(object sender, RoutedEventArgs e)
+    {
+        var current = SensorQuaternion(_latestOrientationMessage);
+        if (current is null)
+        {
+            MessageBox.Show("Der er ikke modtaget nogen orientering fra proben endnu. Start modtagelsen, og prøv igen.");
+            return;
+        }
+
+        _orientationZero = current;
+        OrientationZeroText.Text = $"Nulstillet {DateTime.Now:HH:mm:ss}";
+        OrientationZeroText.Foreground = new SolidColorBrush(Color.FromRgb(0x65, 0x75, 0x8B));
+        UpdateProbeVisual();
+    }
+
+    /// <summary>Sensorens kvaternion som enhedskvaternion, eller null hvis beskeden ikke har en.</summary>
+    private static Quaternion? SensorQuaternion(SensorMessage? m)
+    {
+        if (m is null || !m.HasQuaternion) return null;
+        var q = new Quaternion(m.Qx!.Value, m.Qy!.Value, m.Qz!.Value, m.Qw!.Value);
+        if (!q.IsNormalized) q.Normalize();
+        return q;
+    }
+
+    /// <summary>
+    /// Drejningen, der skal vises i scenen. Er der et nulpunkt, er det drejningen fra
+    /// nulpunktet til nu (aktuel · nulpunkt⁻¹), regnet i sensorens faste verdensramme.
+    /// Sensorens verdensramme har Z opad; scenen har Y opad. Omsætningen (x, y, z) →
+    /// (x, z, −y) er en ren drejning af akserne, så højre-hånds-reglen bevares.
+    /// </summary>
+    private Quaternion? DisplayRotation()
+    {
+        var current = SensorQuaternion(_latestOrientationMessage);
+        if (current is null) return null;
+
+        var rel = current.Value;
+        if (_orientationZero is { } zero)
+        {
+            zero.Invert();
+            rel = current.Value * zero;
+        }
+        return new Quaternion(rel.X, rel.Z, -rel.Y, rel.W);
+    }
+
     private void UpdateProbeVisual()
     {
-        var angles = _latestOrientationMessage?.GetEulerDegrees();
-        double ax = angles?.X ?? 0, ay = angles?.Y ?? 0, az = angles?.Z ?? 0;
         double px = 0, py = 0, pz = 0;
 
         var position = _latestPositionMessage;
@@ -711,9 +765,17 @@ public partial class MainWindow : Window
         }
 
         var transforms = new Transform3DGroup();
-        transforms.Children.Add(new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(1, 0, 0), ax)));
-        transforms.Children.Add(new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(0, 1, 0), ay)));
-        transforms.Children.Add(new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(0, 0, 1), az)));
+        if (DisplayRotation() is { } rotation)
+        {
+            transforms.Children.Add(new RotateTransform3D(new QuaternionRotation3D(rotation)));
+        }
+        else if (_latestOrientationMessage?.GetEulerDegrees() is { } angles)
+        {
+            // Afsendere uden kvaternion (ældre format med vinkler). Ingen nulstilling her.
+            transforms.Children.Add(new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(1, 0, 0), angles.X)));
+            transforms.Children.Add(new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(0, 1, 0), angles.Z)));
+            transforms.Children.Add(new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(0, 0, 1), -angles.Y)));
+        }
         transforms.Children.Add(new TranslateTransform3D(px, py, pz));
         if (ProbeModelVisual.Content is Model3D model) model.Transform = transforms;
     }

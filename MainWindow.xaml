@@ -132,7 +132,15 @@
 
                 <!-- Venstre: 3D-visning. Tilladt under en session (FR-08). -->
                 <StackPanel Grid.Row="1" Margin="0,0,14,0">
-                    <TextBlock Text="3D-VISNING AF PROBEN" Style="{StaticResource SectionHeader}" />
+                    <DockPanel Margin="0,0,0,5">
+                        <!-- Nulpunkt for IMU'en: den stilling, proben holdes i, når der trykkes, vises som lodret. -->
+                        <Button x:Name="ZeroOrientationButton" DockPanel.Dock="Right" Content="Nulstil orientering"
+                                Click="ZeroOrientationButton_Click" Padding="9,3" FontSize="11"
+                                ToolTip="Hold proben lodret, som den bruges, og tryk. Den stilling vises derefter som 0." />
+                        <TextBlock x:Name="OrientationZeroText" DockPanel.Dock="Right" Text="Orientering ikke nulstillet"
+                                   FontSize="11" Foreground="#B26A00" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="3D-VISNING AF PROBEN" Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center" />
+                    </DockPanel>
                     <Border BorderBrush="#DCE2EA" BorderThickness="1" CornerRadius="8" Background="#F8FAFC" Height="330">
                         <Viewport3D x:Name="ProbeViewport" ClipToBounds="True">
                             <Viewport3D.Camera>
