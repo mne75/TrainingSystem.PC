@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
+using System.Windows.Threading;
 using TrainingSystem.PC.Models;
 using TrainingSystem.PC.Services;
 using TrainingSystem.PC.Views;
@@ -51,21 +52,56 @@ public partial class MainWindow : Window
 
     private const int MaxVisibleRows = 400;
 
+    // Forbindelsesstatus. UDP har ingen forbindelse, så den eneste måde at vide, om proben
+    // sender, er at se, hvornår den seneste besked kom. Timeren tjekker det to gange i sekundet.
+    private enum ConnectionState { NotListening, Waiting, Receiving }
+    private ConnectionState _connectionState = ConnectionState.NotListening;
+    private DateTime _lastMessageAtUtc = DateTime.MinValue;
+    private DateTime _listeningSinceUtc;
+    private int _listeningPort;
+    private readonly DispatcherTimer _connectionTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+
+    /// <summary>Uden en besked i så lang tid regnes proben for at være holdt op med at sende.</summary>
+    private static readonly TimeSpan DataTimeout = TimeSpan.FromSeconds(1);
+
+    /// <summary>Venter modtagelsen længere end dette uden data, vises et tip om, hvad der kan være galt.</summary>
+    private static readonly TimeSpan HintAfter = TimeSpan.FromSeconds(5);
+
+    private static readonly Brush ReceiveIdleBrush = new SolidColorBrush(Color.FromRgb(0x1F, 0x6F, 0xB2));
+    private static readonly Brush ReceiveActiveBrush = new SolidColorBrush(Color.FromRgb(0x5E, 0x6C, 0x84));
+
     public MainWindow()
     {
         InitializeComponent();
         MeasurementsGrid.ItemsSource = _rows;
         Build3DScene();
         LoadRoutes();
-        Closing += async (_, _) => await _session.DisposeAsync();
+        _connectionTimer.Tick += (_, _) => UpdateConnectionStatus();
+        Closing += async (_, _) =>
+        {
+            _connectionTimer.Stop();
+            await _session.DisposeAsync();
+        };
     }
 
     // =====================================================================
     // Modtagelse
     // =====================================================================
 
-    private async void ListenButton_Click(object sender, RoutedEventArgs e)
+    /// <summary>Én knap: starter modtagelsen, hvis den er stoppet, og stopper den, hvis den kører.</summary>
+    private async void ReceiveButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_session.IsListening)
+        {
+            await _session.StopListeningAsync();
+            _connectionTimer.Stop();
+            ReceiveButton.Content = "▶  Modtag data fra proben";
+            ReceiveButton.Background = ReceiveIdleBrush;
+            PortTextBox.IsEnabled = true;
+            UpdateConnectionStatus();
+            return;
+        }
+
         if (!int.TryParse(PortTextBox.Text, out int port) || port is < 1 or > 65535)
         {
             MessageBox.Show("Angiv en gyldig UDP-port mellem 1 og 65535.");
@@ -75,15 +111,19 @@ public partial class MainWindow : Window
         try
         {
             await _session.StartListeningAsync(port, HandleMessageAsync);
-            ListenButton.IsEnabled = false;
-            StopListenButton.IsEnabled = true;
+            _listeningPort = port;
+            _listeningSinceUtc = DateTime.UtcNow;
+            _lastMessageAtUtc = DateTime.MinValue;
+            ReceiveButton.Content = "■  Stop modtagelse";
+            ReceiveButton.Background = ReceiveActiveBrush;
             PortTextBox.IsEnabled = false;
-            StatusText.Text = $"Modtager på UDP-port {port}";
-            ConnectionIndicator.Fill = Brushes.DarkOrange;
+            _connectionTimer.Start();
+            UpdateConnectionStatus();
         }
         catch (SocketException ex)
         {
-            MessageBox.Show($"Kunne ikke lytte på port {port}: {ex.Message}");
+            MessageBox.Show($"Kunne ikke lytte på port {port}: {ex.Message}\n\n" +
+                            "Kører programmet eller lytteværktøjet allerede et andet sted? To programmer kan ikke bruge samme port.");
         }
         catch (InvalidOperationException ex)
         {
@@ -91,14 +131,34 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void StopListenButton_Click(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// Sætter lampe og statustekst ud fra, om der lyttes, og hvornår den seneste besked kom.
+    /// Grå: modtager ikke. Orange: lytter, men proben sender ikke. Grøn: data kommer ind.
+    /// </summary>
+    private void UpdateConnectionStatus()
     {
-        await _session.StopListeningAsync();
-        ListenButton.IsEnabled = true;
-        StopListenButton.IsEnabled = false;
-        PortTextBox.IsEnabled = true;
-        StatusText.Text = "Modtager ikke";
-        ConnectionIndicator.Fill = Brushes.Gray;
+        var now = DateTime.UtcNow;
+        var state = !_session.IsListening ? ConnectionState.NotListening
+                  : now - _lastMessageAtUtc <= DataTimeout ? ConnectionState.Receiving
+                  : ConnectionState.Waiting;
+
+        // Tippet vises kun, når der har været ventet et stykke tid uden data.
+        StatusHintText.Text = state == ConnectionState.Waiting && now - _listeningSinceUtc > HintAfter
+            ? "Tjek at programmet kører på Pi'en, at pc og Pi er på samme netværk, og at netværket er sat til Privat i Windows."
+            : "";
+
+        if (state == _connectionState) return;
+        _connectionState = state;
+
+        (ConnectionIndicator.Fill, StatusText.Text) = state switch
+        {
+            ConnectionState.Receiving => ((Brush)Brushes.LimeGreen, "Proben sender data"),
+            ConnectionState.Waiting => (Brushes.DarkOrange,
+                _lastMessageAtUtc == DateTime.MinValue
+                    ? $"Venter på data fra proben (UDP-port {_listeningPort})…"
+                    : "Proben er holdt op med at sende"),
+            _ => (Brushes.Gray, "Modtager ikke — tryk på \"Modtag data fra proben\"")
+        };
     }
 
     /// <summary>
@@ -110,7 +170,8 @@ public partial class MainWindow : Window
     {
         return Dispatcher.InvokeAsync(() =>
         {
-            ConnectionIndicator.Fill = Brushes.LimeGreen;
+            _lastMessageAtUtc = DateTime.UtcNow;
+            if (_connectionState != ConnectionState.Receiving) UpdateConnectionStatus();
 
             if (message.HasPositionXY)
             {

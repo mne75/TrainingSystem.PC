@@ -19,6 +19,40 @@
             <Setter Property="Foreground" Value="#65758B" />
             <Setter Property="Margin" Value="0,0,0,5" />
         </Style>
+
+        <!-- Farvet knap: baggrunden sættes på den enkelte knap. Mørkere ved mus over,
+             falmet når knappen ikke kan bruges, så det er tydeligt, hvad der kan trykkes på. -->
+        <Style x:Key="ColoredButton" TargetType="Button">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Body" Background="{TemplateBinding Background}" CornerRadius="5"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="Shade" Background="Black" CornerRadius="5" Opacity="0" IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Shade" Property="Opacity" Value="0.15" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Shade" Property="Opacity" Value="0.28" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Body" Property="Opacity" Value="0.35" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid Margin="18">
@@ -41,8 +75,9 @@
             <WrapPanel VerticalAlignment="Center" Margin="0,0,0,8">
                 <TextBlock Text="UDP-port:" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <TextBox x:Name="PortTextBox" Text="5005" Width="70" Padding="5" Margin="0,0,8,0" />
-                <Button x:Name="ListenButton" Content="Start modtagelse" Click="ListenButton_Click" Padding="13,7" Margin="0,0,6,0" />
-                <Button x:Name="StopListenButton" Content="Stop modtagelse" Click="StopListenButton_Click" Padding="13,7" IsEnabled="False" Margin="0,0,20,0" />
+                <!-- Én knap, der skifter mellem at starte og stoppe modtagelsen. -->
+                <Button x:Name="ReceiveButton" Content="▶  Modtag data fra proben" Click="ReceiveButton_Click"
+                        Style="{StaticResource ColoredButton}" Background="#1F6FB2" Padding="14,7" Margin="0,0,20,0" />
 
                 <TextBlock Text="Referencerute:" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <ComboBox x:Name="RouteComboBox" Width="250" Padding="5" Margin="0,0,6,0"
@@ -52,8 +87,10 @@
                 <TextBlock Text="Korridor (mm):" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <TextBox x:Name="CorridorTextBox" Text="15" Width="56" Padding="5" Margin="0,0,20,0" />
 
-                <Button x:Name="StartSessionButton" Content="Start session" Click="StartSessionButton_Click" Padding="14,7" Margin="0,0,6,0" />
-                <Button x:Name="EndSessionButton" Content="Afslut session og analysér" Click="EndSessionButton_Click" Padding="14,7" IsEnabled="False" />
+                <Button x:Name="StartSessionButton" Content="▶  Start session" Click="StartSessionButton_Click"
+                        Style="{StaticResource ColoredButton}" Background="#2E7D32" Padding="16,7" Margin="0,0,6,0" />
+                <Button x:Name="EndSessionButton" Content="■  Afslut session og analysér" Click="EndSessionButton_Click"
+                        Style="{StaticResource ColoredButton}" Background="#C62828" Padding="16,7" IsEnabled="False" />
             </WrapPanel>
 
             <WrapPanel VerticalAlignment="Center">
@@ -88,7 +125,8 @@
                 <!-- Status: forbindelse og session. Ingen måleværdier. -->
                 <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,12">
                     <Ellipse x:Name="ConnectionIndicator" Width="11" Height="11" Fill="Gray" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <TextBlock x:Name="StatusText" Text="Modtager ikke" FontWeight="SemiBold" Foreground="#172B4D" VerticalAlignment="Center" />
+                    <TextBlock x:Name="StatusText" Text="Modtager ikke — tryk på &quot;Modtag data fra proben&quot;" FontWeight="SemiBold" Foreground="#172B4D" VerticalAlignment="Center" />
+                    <TextBlock x:Name="StatusHintText" Text="" Foreground="#B26A00" VerticalAlignment="Center" Margin="12,0,0,0" />
                     <TextBlock x:Name="SessionStatusText" DockPanel.Dock="Right" Text="Ingen aktiv session" Foreground="#65758B" VerticalAlignment="Center" />
                 </DockPanel>
 
