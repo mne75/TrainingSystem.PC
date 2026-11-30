@@ -2,50 +2,37 @@ using TrainingSystem.PC.Models;
 
 namespace TrainingSystem.PC.Services;
 
-/// <summary>Det, der kommer ud af en afsluttet session.</summary>
 public sealed class SessionOutcome
 {
     public required SessionRecord Session { get; init; }
     public required AnalysisResult Result { get; init; }
 
-    /// <summary>Hvor sessionen blev gemt. Null, hvis den ikke kunne gemmes.</summary>
-    public string? SavedPath { get; init; }
+    public string? SavedPath { get; init; } //  // Hvor sessionen blev gemt. Null, hvis den ikke kunne gemmes.
 
-    /// <summary>Fejlbesked, hvis sessionen ikke kunne gemmes.</summary>
-    public string? SaveError { get; init; }
+    public string? SaveError { get; init; } // Fejlbesked, hvis sessionen ikke kunne gemmes
 }
 
-/// <summary>
-/// Lag 2: sessionens livscyklus (NFR-S-01). Styrer modtagelsen, samler målingerne under
-/// sessionen, kalder analysen, når den afsluttes, og gemmer resultatet.
-///
-/// Præsentationslaget (MainWindow) taler kun med denne klasse og kender hverken
-/// UdpMeasurementReceiver eller SessionStore. Klassen kender ikke WPF og kan derfor
-/// testes uden brugergrænseflade.
-/// </summary>
-public sealed class SessionService : IAsyncDisposable
+public sealed class SessionService : IAsyncDisposable // Styrer en sessions livscyklus: start, saml målinger, afslut, analysér og gem. Det er den eneste klasse, MainWindow taler med, og den kender ikke WPF.
+                                                      // Derfor kan den testes uden skærm.
 {
     public const int MaxStoredMessages = 200_000;
 
-    private readonly UdpMeasurementReceiver _receiver;
-    private readonly Func<SessionRecord, string> _saveSession;
-    private readonly object _lock = new();
-    private readonly List<SensorMessage> _messages = new();
+    private readonly UdpMeasurementReceiver _receiver; // Modtageren, der lytter på UDP-pakker fra Pi'en.
+    private readonly Func<SessionRecord, string> _saveSession; // Hvordan en afsluttet session gemmes. Testene sender deres egen ind, så de ikke skriver i brugerens sessionsmappe.
+    private readonly object _lock = new(); // Beskytter _startedAt, _route og _messages mod samtidige ændringer fra flere tråde. Låsen skal tages, før de læses eller skrives. Sikrer, at kun én tråd ad gangen er inde i de blokke.
+    private readonly List<SensorMessage> _messages = new(); // De målinger, der er modtaget under den igangværende session. Renses ved start af sessionen.
 
-    private Func<SensorMessage, Task>? _onMeasurement;
+    private Func<SensorMessage, Task>? _onMeasurement; 
     private DateTimeOffset? _startedAt;
     private ReferenceRoute? _route;
 
-    /// <param name="receiver">Målingskilden. Udelades den, oprettes en ny.</param>
-    /// <param name="saveSession">
-    /// Hvordan en afsluttet session gemmes. Udelades den, bruges SessionStore.
-    /// Testene sender deres egen ind, så de ikke skriver i brugerens sessionsmappe.
-    /// </param>
     public SessionService(UdpMeasurementReceiver? receiver = null,
-                          Func<SessionRecord, string>? saveSession = null)
+                          Func<SessionRecord, string>? saveSession = null) 
     {
         _receiver = receiver ?? new UdpMeasurementReceiver();
         _saveSession = saveSession ?? SessionStore.SaveSession;
+        // begge parametre er valgfri, så testene kan give deres egne implementeringer, der ikke skriver i brugerens sessionsmappe.
+        // dependency injection: klassen får sine afhængigheder udefra i stedet for selv at bestemme dem.
     }
 
     public bool IsListening => _receiver.IsListening;
@@ -55,14 +42,14 @@ public sealed class SessionService : IAsyncDisposable
         get { lock (_lock) return _startedAt.HasValue; }
     }
 
-    /// <summary>Den referencerute, den igangværende session måles mod.</summary>
+    // Den referencerute, den igangværende session måles mod
     public ReferenceRoute? ActiveRoute
     {
         get { lock (_lock) return _route; }
     }
 
-    /// <summary>Sand, når grænsen for antal målinger i én session er nået.</summary>
-    public bool IsBufferFull
+    // Sand, når grænsen for antal målinger i én session er nået
+    public bool IsBufferFull 
     {
         get { lock (_lock) return _messages.Count >= MaxStoredMessages; }
     }
@@ -71,14 +58,10 @@ public sealed class SessionService : IAsyncDisposable
     public static string SessionsFolder => SessionStore.SessionsFolder;
     public static string RoutesFolder => SessionStore.RoutesFolder;
 
-    // =====================================================================
+  
     // Modtagelse
-    // =====================================================================
-
-    /// <summary>
-    /// Begynder at lytte efter målinger. <paramref name="onMeasurement"/> kaldes for hver
-    /// måling, også uden for en session, så præsentationslaget kan vise probens bevægelse.
-    /// </summary>
+    // Begynder at lytte efter målinger. <paramref name="onMeasurement"/> kaldes for hver
+    // måling, også uden for en session, så præsentationslaget kan vise probens bevægelse.
     public Task StartListeningAsync(int port, Func<SensorMessage, Task> onMeasurement)
     {
         _onMeasurement = onMeasurement;
@@ -87,11 +70,10 @@ public sealed class SessionService : IAsyncDisposable
 
     public Task StopListeningAsync() => _receiver.StopAsync();
 
-    /// <summary>Kaldes af modtageren for hver pakke. Internal, så testene kan kalde den direkte.</summary>
-    internal Task HandleMeasurementAsync(SensorMessage message)
+    //  Internal, så testene kan kalde den direkte
+    internal Task HandleMeasurementAsync(SensorMessage message) // kaldes af modtageren ved hver måling. Hvis der er en session i gang, gemmes målingen. Kalder også _onMeasurement, så UI kan opdateres.
     {
-        // Mangler afsenderen et tidsstempel, sættes pc'ens modtagetid én gang. Det er en
-        // fælles tidsbase, men ikke det samme som synkroniserede sensorure (FR-04).
+        // Mangler afsenderen et tidsstempel, sættes pc'ens modtagetid én gang. Det er en fælles tidsbase, men ikke det samme som synkroniserede sensorure (FR-04).
         if (!message.TimestampUtc.HasValue && !message.T.HasValue)
             message.TimestampUtc = DateTimeOffset.UtcNow;
 
@@ -101,17 +83,12 @@ public sealed class SessionService : IAsyncDisposable
                 _messages.Add(message);
         }
 
-        return _onMeasurement?.Invoke(message) ?? Task.CompletedTask;
+        return _onMeasurement?.Invoke(message) ?? Task.CompletedTask; // ?.Invoke kalder kun, hvis der er en modtager.
+                                                                      // ?? Task.CompletedTask returnerer en færdig opgave, hvis der ikke er.
     }
 
-    // =====================================================================
     // Session
-    // =====================================================================
-
-    /// <summary>
-    /// Starter en session. Korridoren hører til ruten; angives en anden bredde, gælder den
-    /// kun for denne session, og den gemte rute ændres ikke.
-    /// </summary>
+    // Starter en session. Korridoren hører til ruten; angives en anden bredde, gælder den kun for denne session, og den gemte rute ændres ikke.
     public void StartSession(ReferenceRoute? route, double corridorMm)
     {
         if (!IsListening)
@@ -128,7 +105,7 @@ public sealed class SessionService : IAsyncDisposable
         }
     }
 
-    /// <summary>Afslutter sessionen, analyserer den og gemmer rådata og analyse.</summary>
+    // Afslutter sessionen, analyserer den og gemmer rådata og analyse
     public SessionOutcome EndSession(FilterSettings filter)
     {
         DateTimeOffset startedAt, endedAt;
@@ -174,7 +151,7 @@ public sealed class SessionService : IAsyncDisposable
         }
     }
 
-    /// <summary>
+
     /// Indlæser en gemt session. Analysen beregnes forfra ud fra rådata med den samme
     /// filterindstilling, sessionen blev optaget med. Giver den samme værdier som ved
     /// optagelsen, er FR-05 eftervist og ikke blot påstået.
@@ -194,10 +171,8 @@ public sealed class SessionService : IAsyncDisposable
         return (session, result);
     }
 
-    // =====================================================================
-    // Referenceruter
-    // =====================================================================
 
+    // Referenceruter
     public List<ReferenceRoute> LoadRoutes() => SessionStore.LoadRoutes();
 
     /// <summary>

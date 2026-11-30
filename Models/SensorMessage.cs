@@ -2,12 +2,12 @@ using System.Text.Json.Serialization;
 
 namespace TrainingSystem.PC.Models;
 
-/// Incoming measurement packet. Position and orientation are deliberately separate:
-/// XY tracking does not imply a measured Z position.
-public sealed class SensorMessage
+public sealed class SensorMessage // En SensorMessage er én besked fra Pi'en: rotation, kraft, position og et løbenummer.
+                                  // Det er den eneste klasse, der kender Pi'ens JSON-format.
 {
     [JsonPropertyName("type")] public string? Type { get; set; }
-    [JsonPropertyName("x")] public double? X { get; set; }
+    [JsonPropertyName("x")] public double? X { get; set; } // '?' betyder nullable: værdien kan være null.
+                                                           // Det er afgørende her. Når markøren er dækket, sender Pi'en "pos": null, og det skal programmet kunne skelne fra position (0, 0).
     [JsonPropertyName("y")] public double? Y { get; set; }
     [JsonPropertyName("z")] public double? Z { get; set; }
     [JsonPropertyName("t")] public double? T { get; set; }
@@ -29,30 +29,27 @@ public sealed class SensorMessage
     [JsonPropertyName("pressure")] public double? Pressure { get; set; }
     [JsonPropertyName("pressureUnit")] public string? PressureUnit { get; set; }
 
-    // ---------------------------------------------------------------------
     // Formatet fra Raspberry Pi (sensor_stream_tracking.py)
-    //
     // Pi'en sender én samlet besked pr. måling med rotation, kraft og position
     // i hver sin undergruppe, og med ét fælles løbenummer. Felterne herunder
     // læser det format; Normalize() kopierer dem over i felterne ovenfor, så
     // resten af programmet kun kender én form.
-    // ---------------------------------------------------------------------
 
-    [JsonPropertyName("seq")] public long? Seq { get; set; }
+    [JsonPropertyName("seq")] public long? Seq { get; set; } // attribut som fortæller JSON-biblioteket, at feltet "seq" i beskeden skal lægges i egenskaben Seq.
+                                                             // Så kan C#-navnene følge C#-konventionen, mens JSON-navnene følger Pi'en.
     [JsonPropertyName("quat")] public QuaternionPayload? Quat { get; set; }
     [JsonPropertyName("pos")] public PositionPayload? Pos { get; set; }
     [JsonPropertyName("force_n")] public double? ForceN { get; set; }
     [JsonPropertyName("force_counts")] public int? ForceCounts { get; set; }
     [JsonPropertyName("track_status")] public string? TrackStatus { get; set; }
 
-    /// <summary>
-    /// Hvor gammelt kamerabilledet bag positionen er, i millisekunder. Pi'en sender
-    /// hurtigere, end kameraet leverer, så den samme position gentages i flere beskeder.
-    /// Feltet er det, der gør det muligt at kende forskel på en ny og en gentaget måling.
-    /// </summary>
+   
+    // Hvor gammelt kamerabilledet bag positionen er, i millisekunder. Pi'en sender
+    // hurtigere, end kameraet leverer, så den samme position gentages i flere beskeder.
+    // Feltet er det, der gør det muligt at kende forskel på en ny og en gentaget måling.
     [JsonPropertyName("pos_age_ms")] public int? PositionAgeMs { get; set; }
 
-    /// <summary>Om positionen lå inden for det kalibrerede kvadrat.</summary>
+    
     [JsonIgnore] public bool? PositionInside { get; set; }
 
     public sealed class QuaternionPayload
@@ -70,12 +67,9 @@ public sealed class SensorMessage
         [JsonPropertyName("inside")] public bool? Inside { get; set; }
     }
 
-    /// <summary>
-    /// Oversætter Pi'ens format til de felter, resten af programmet bruger.
-    /// Kaldes af modtageren, lige efter at pakken er læst, og er uskadelig at kalde
-    /// på en besked, der allerede er på den flade form.
-    /// </summary>
     public SensorMessage Normalize()
+    // Oversætter Pi'ens format til de felter, resten af programmet bruger. Så resten af programmet kun skal kende én form - et sted i koden kender det eksterne format
+    // Kaldes af modtageren, lige efter at pakken er læst, og er uskadelig at kalde på en besked, der allerede er på den flade form.
     {
         if (!SequenceNumber.HasValue && Seq.HasValue) SequenceNumber = Seq;
 
@@ -87,7 +81,7 @@ public sealed class SensorMessage
             Qz = Quat.Z;
         }
 
-        if (Pos is not null && !HasPositionXY)
+        if (Pos is not null && !HasPositionXY) // metoden er idempotent. Den kan kaldes flere gange uden at ødelægge noget, også på en besked, der allerede er flad.
         {
             X = Pos.X;
             Y = Pos.Y;
@@ -97,27 +91,24 @@ public sealed class SensorMessage
         if (ForceN.HasValue && !Pressure.HasValue)
         {
             Pressure = ForceN;
-            PressureUnit ??= "N";
+            PressureUnit ??= "N"; // ?? betyder "sæt kun, hvis den er null"
         }
 
         return this;
     }
 
-    /// <summary>
-    /// Tidspunktet for den kameramåling, positionen stammer fra. Uden pos_age_ms
-    /// antages positionen at være målt samtidig med beskeden.
-    /// </summary>
-    [JsonIgnore]
-    public DateTimeOffset PositionTimestampUtc =>
+    [JsonIgnore] // betyder, at de ikke kommer med, når beskeden gemmes i en sessionsfil.
+    public DateTimeOffset PositionTimestampUtc => // Tidspunktet for den kameramåling, positionen stammer fra.
+                                                  // Uden pos_age_ms antages positionen at være målt samtidig med beskeden.
         PositionAgeMs.HasValue
             ? EffectiveTimestampUtc.AddMilliseconds(-PositionAgeMs.Value)
             : EffectiveTimestampUtc;
 
-    /// <summary>
-    /// Nøgle for den datastrøm, beskeden kom i. Pi'en sender alt i én strøm med ét
-    /// løbenummer; ældre afsendere brugte en strøm pr. signal. Pakketab skal opgøres
-    /// pr. strøm, for løbenumrene tælles op hver for sig.
-    /// </summary>
+    // <summary>
+    // Nøgle for den datastrøm, beskeden kom i. Pi'en sender alt i én strøm med ét
+    // løbenummer; ældre afsendere brugte en strøm pr. signal. Pakketab skal opgøres
+    // pr. strøm, for løbenumrene tælles op hver for sig.
+
     [JsonIgnore]
     public string StreamKey => string.IsNullOrWhiteSpace(Type) ? "samlet" : Type!;
 
@@ -126,6 +117,7 @@ public sealed class SensorMessage
         ? DateTimeOffset.FromUnixTimeMilliseconds((long)(T.Value * 1000))
         : DateTimeOffset.MinValue);
 
+    // besked om har den slags måling. Bruges overalt til at springe huller over i datastrømmen, hvor Pi'en ikke sender målinger, fordi markøren er dækket.
     [JsonIgnore] public bool HasPositionXY => X.HasValue && Y.HasValue;
     [JsonIgnore] public bool HasPositionXYZ => X.HasValue && Y.HasValue && Z.HasValue;
     [JsonIgnore] public bool HasQuaternion => Qx.HasValue && Qy.HasValue && Qz.HasValue && Qw.HasValue;
