@@ -8,16 +8,11 @@ using TrainingSystem.PC.Services;
 
 namespace TrainingSystem.PC.Views;
 
-/// <summary>
-/// Et punkt på den udførte rute, klar til tegning. Seconds er tiden fra sessionens start;
-/// den bruges til at finde datagab, så ruten ikke tegnes hen over et hul (FR-10).
-/// </summary>
+// Et punkt på den udførte rute, klar til tegning. Seconds er tiden fra sessionens start;
+// den bruges til at finde datagab, så ruten ikke tegnes hen over et hul (FR-10).
 public readonly record struct PathPoint(double X, double Y, bool InsideCorridor, double Seconds);
-
-/// <summary>
 /// Tegner de to figurer, FR-09 kræver: ruteoverlayet og afvigelsen over tid.
-/// Alt tegnes med almindelige WPF-figurer, så projektet ikke afhænger af et diagrambibliotek.
-/// </summary>
+// Alt tegnes med almindelige WPF-figurer, så projektet ikke afhænger af et diagrambibliotek.
 public static class Plots
 {
     private static readonly Brush RouteBrush = new SolidColorBrush(Color.FromRgb(0x2E, 0x54, 0x96));
@@ -30,9 +25,7 @@ public static class Plots
     private static readonly Brush RawBrush = new SolidColorBrush(Color.FromRgb(0xA8, 0xB4, 0xC2));
     private static readonly Brush GapLineBrush = new SolidColorBrush(Color.FromRgb(0xE0, 0x8A, 0x00));
 
-    // =================================================================
     // Ruteoverlay: udført rute oven på referenceruten, i samme koordinatsystem (FR-01)
-    // =================================================================
     public static void DrawRouteOverlay(Canvas canvas, IReadOnlyList<PathPoint> recorded, ReferenceRoute? route)
     {
         canvas.Children.Clear();
@@ -150,9 +143,7 @@ public static class Plots
         Legend(canvas, w, route is { IsUsable: true }, anyGap);
     }
 
-    // =================================================================
     // Afvigelse over tid (FR-09) med korridorgrænse og markerede datagab (FR-10)
-    // =================================================================
     public static void DrawDeviationChart(Canvas canvas, AnalysisResult result, DateTimeOffset startedAt)
     {
         canvas.Children.Clear();
@@ -265,9 +256,7 @@ public static class Plots
                                        "(grøn = inden for, rød = uden for)");
     }
 
-    // =================================================================
     // Hastighed over tid — grundlaget for bevægelsesjævnheden (FR-09)
-    // =================================================================
     public static void DrawSpeedChart(Canvas canvas, AnalysisResult result, DateTimeOffset startedAt)
     {
         canvas.Children.Clear();
@@ -339,10 +328,8 @@ public static class Plots
             : "bevægelsesjævnhed kan ikke beregnes");
     }
 
-    /// <summary>
-    /// Datagab som lodrette bånd, så det er synligt, hvor der ikke er målt (FR-10). Enkelte
-    /// tabte pakker er kun få millisekunder og vises som små streger ved tidsaksen i stedet.
-    /// </summary>
+    // Datagab som lodrette bånd, så det er synligt, hvor der ikke er målt (FR-10). Enkelte
+    // tabte pakker er kun få millisekunder og vises som små streger ved tidsaksen i stedet.
     private static void DrawGaps(Canvas canvas, AnalysisResult result, DateTimeOffset startedAt,
         Func<double, double> mapX, double maxSeconds, double top, double plotH)
     {
@@ -370,10 +357,8 @@ public static class Plots
         }
     }
 
-    // =================================================================
     // Før og efter filtrering (FR-12)
-    // =================================================================
-    public static void DrawFilterComparison(Canvas canvas, FilterReport? report)
+        public static void DrawFilterComparison(Canvas canvas, FilterReport? report)
     {
         canvas.Children.Clear();
         double w = canvas.ActualWidth, h = canvas.ActualHeight;
@@ -425,7 +410,7 @@ public static class Plots
         Swatch(canvas, legendX, 17, RouteBrush, "filtreret");
     }
 
-    /// <summary>Tømmer en graf og viser en forklaring i stedet.</summary>
+    // Tømmer en graf og viser en forklaring i stedet.
     public static void ShowMessage(Canvas canvas, string text)
     {
         canvas.Children.Clear();
@@ -434,8 +419,7 @@ public static class Plots
         Message(canvas, w, h, text);
     }
 
-    // ---------------- små hjælpere ----------------
-
+    // små hjælpere
     private static void Dot(Canvas canvas, Point p, Brush brush, string text)
     {
         var dot = new Ellipse { Width = 8, Height = 8, Fill = brush };

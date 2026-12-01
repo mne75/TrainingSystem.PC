@@ -2,63 +2,54 @@ using TrainingSystem.PC.Models;
 
 namespace TrainingSystem.PC.Services;
 
-/// <summary>Hvordan filtervinduet lægges omkring en måling.</summary>
 public enum FilterMode
 {
-    /// <summary>
-    /// Vinduet ligger symmetrisk omkring målingen. Det kræver, at data allerede er optaget,
-    /// og giver til gengæld ingen faseforskydning: en centreret middelværdi er nulfase.
-    /// Det er den rigtige form her, fordi analysen først kører efter sessionen (FR-08).
-    /// </summary>
+    // Vinduet ligger symmetrisk omkring målingen. Det kræver, at data allerede er optaget,
+    // og giver til gengæld ingen faseforskydning: en centreret middelværdi er nulfase.
+    // Det er den rigtige form her, fordi analysen først kører efter sessionen (FR-08).
     Centred,
 
-    /// <summary>
-    /// Vinduet bruger kun målinger, der ligger før den aktuelle. Det er den form, et filter
-    /// skal have, hvis det skal køre live, og det koster en forsinkelse på cirka det halve
-    /// vindue. Den er med, så forsinkelseskravet i FR-12 kan efterprøves på noget, der
-    /// faktisk forsinker.
-    /// </summary>
+    // Vinduet bruger kun målinger, der ligger før den aktuelle. Det er den form, et filter
+    // skal have, hvis det skal køre live, og det koster en forsinkelse på cirka det halve
+    // vindue. Den er med, så forsinkelseskravet i FR-12 kan efterprøves på noget, der
+    // faktisk forsinker.
     Causal
 }
 
-/// <summary>Indstillinger for støjfiltreringen (FR-12).</summary>
+/// Indstillinger for støjfiltreringen (FR-12).
 public sealed class FilterSettings
 {
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Vinduets samlede længde i millisekunder.</summary>
+    // Vinduets samlede længde i millisekunder.
     public double WindowMs { get; set; } = DefaultWindowMs;
 
     public FilterMode Mode { get; set; } = FilterMode.Centred;
 
     public bool FilterPosition { get; set; } = true;
 
-    /// <summary>
-    /// Slået fra som udgangspunkt. Se bemærkningen i <see cref="NoiseFilter"/> om, hvorfor
-    /// orienteringen ikke bør glattes, når tremor er en af de parametre, der skal måles.
-    /// </summary>
+    // Slået fra som udgangspunkt. Se bemærkningen i NoiseFilter om, hvorfor
+    // orienteringen ikke bør glattes, når tremor er en af de parametre, der skal måles.
     public bool FilterOrientation { get; set; }
 
-    /// <summary>
-    /// 100 ms svarer til fire målinger ved 40 Hz. Probens bane er langsom (under 2 Hz),
-    /// så et vindue på 100 ms fjerner målestøj uden at røre selve bevægelsen.
-    /// </summary>
+    // 100 ms svarer til fire målinger ved 40 Hz. Probens bane er langsom (under 2 Hz),
+    // så et vindue på 100 ms fjerner målestøj uden at røre selve bevægelsen.
     public const double DefaultWindowMs = 100.0;
 
     public static FilterSettings Off => new() { Enabled = false };
 }
 
-/// <summary>Før og efter for ét signal.</summary>
+/// Før og efter for ét signal.
 public sealed class SignalStatistics
 {
     public string Name { get; set; } = "";
     public int Samples { get; set; }
 
-    /// <summary>Spredning på selve signalet. Meningsfuld, når proben ligger i ro (acceptkriteriet i FR-12).</summary>
+    // Spredning på selve signalet. Meningsfuld, når proben ligger i ro (acceptkriteriet i FR-12).
     public double StdDevBefore { get; set; }
     public double StdDevAfter { get; set; }
 
-    /// <summary>Spredning på forskellen mellem to målinger i træk. Et mål for støj, også når proben bevæger sig.</summary>
+    // Spredning på forskellen mellem to målinger i træk. Et mål for støj, også når proben bevæger sig.
     public double StepStdDevBefore { get; set; }
     public double StepStdDevAfter { get; set; }
 
@@ -69,7 +60,7 @@ public sealed class SignalStatistics
         StepStdDevBefore > 0 ? 1.0 - StepStdDevAfter / StepStdDevBefore : 0;
 }
 
-/// <summary>Et punkt i før/efter-kurven, så filtreringen kan vises grafisk.</summary>
+// Et punkt i før/efter-kurven, så filtreringen kan vises grafisk.
 public sealed class FilterComparisonSample
 {
     public double OffsetSeconds { get; set; }
@@ -77,7 +68,7 @@ public sealed class FilterComparisonSample
     public double Filtered { get; set; }
 }
 
-/// <summary>Dokumentationen af, hvad filtreringen gjorde (FR-12).</summary>
+/// Dokumentationen af, hvad filtreringen gjorde (FR-12).
 public sealed class FilterReport
 {
     public bool Applied { get; set; }
@@ -87,14 +78,12 @@ public sealed class FilterReport
 
     public List<SignalStatistics> Signals { get; set; } = new();
 
-    /// <summary>Målt forsinkelse i millisekunder, fundet ved krydskorrelation mellem rå og filtreret signal.</summary>
+    // Målt forsinkelse i millisekunder, fundet ved krydskorrelation mellem rå og filtreret signal.
     public double MeasuredDelayMs { get; set; }
 
-    /// <summary>
-    /// Falsk, når datasættet ikke indeholder en bevægelse at måle forskydningen på.
-    /// Et hvilesæt kan dokumentere støjreduktionen, men ikke forsinkelsen; til den del
-    /// af FR-12 skal der optages en kendt bevægelse.
-    /// </summary>
+    // Falsk, når datasættet ikke indeholder en bevægelse at måle forskydningen på.
+    // Et hvilesæt kan dokumentere støjreduktionen, men ikke forsinkelsen; til den del
+    // af FR-12 skal der optages en kendt bevægelse.
     public bool DelayMeasurable { get; set; }
 
     public const double MaxAllowedDelayMs = 50.0;
@@ -107,18 +96,11 @@ public sealed class FilterReport
     public List<string> Notes { get; set; } = new();
 }
 
-/// <summary>
-/// Glidende middelværdi over et tidsvindue (FR-12).
-///
-/// To ting er værd at bemærke om implementeringen:
-///
-/// 1. Filteret arbejder i segmenter og aldrig hen over et datagab. Et vindue, der strakte
-///    sig over et hul, ville lave en middelværdi af to målinger med luft imellem og dermed
-///    fremstille en beregnet position som målt. Det forbyder FR-10.
-///
-/// 2. Vinduet regnes i tid og ikke i antal målinger, fordi de to datastrømme har forskellig
-///    frekvens og UDP ikke leverer jævnt fordelte pakker.
-/// </summary>
+// Glidende middelværdi over et tidsvindue (FR-12)
+// To ting er værd at bemærke om implementeringen:
+// 1. Filteret arbejder i segmenter og aldrig hen over et datagab. Et vindue, der strakte
+//    sig over et hul, ville lave en middelværdi af to målinger med luft imellem og dermed fremstille en beregnet position som målt. Det forbyder FR-10.
+// 2. Vinduet regnes i tid og ikke i antal målinger, fordi de to datastrømme har forskellig frekvens og UDP ikke leverer jævnt fordelte pakker.
 public static class NoiseFilter
 {
     public static (List<SensorMessage> Filtered, FilterReport Report) Apply(
@@ -298,7 +280,7 @@ public static class NoiseFilter
         }
     }
 
-    /// <summary>Deler målingerne i sammenhængende stykker, så filteret aldrig regner hen over et datagab.</summary>
+    // Deler målingerne i sammenhængende stykker, så filteret aldrig regner hen over et datagab.
     private static List<List<SensorMessage>> Split(List<SensorMessage> samples)
     {
         var segments = new List<List<SensorMessage>>();
@@ -383,16 +365,10 @@ public static class NoiseFilter
         return steps[steps.Count / 2];
     }
 
-    /// <summary>
-    /// Finder den forskydning mellem rå og filtreret signal, der giver den største
-    /// krydskorrelation. Det er den forsinkelse, filteret har indført, og det er den,
-    /// FR-12's grænse på 50 ms gælder.
-    /// </summary>
-    /// <summary>
-    /// Mindste andel af signalets spredning, der skal overleve filtreringen, før en
-    /// forsinkelse overhovedet kan måles. Ligger den under, bestod signalet i al væsentlighed
-    /// af støj, og krydskorrelationens top ligger tilfældigt.
-    /// </summary>
+    // Finder den forskydning mellem rå og filtreret signal, der giver den største krydskorrelation. Det er den forsinkelse, filteret har indført, og det er den,
+    // FR-12's grænse på 50 ms gælder.
+    // Mindste andel af signalets spredning, der skal overleve filtreringen, før en
+    // forsinkelse overhovedet kan måles. Ligger den under, bestod signalet i al væsentlighed af støj, og krydskorrelationens top ligger tilfældigt.
     public const double MinStructureRatio = 0.80;
 
     public static bool IsDelayMeasurable(List<double> raw, List<double> filtered)

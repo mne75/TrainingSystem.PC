@@ -2,26 +2,22 @@ using TrainingSystem.PC.Models;
 
 namespace TrainingSystem.PC.Services;
 
-/// <summary>
-/// Beregner resultatet af en gennemført session. Analysen kører først, når sessionen er
-/// afsluttet (FR-08 og FR-09), og den kender hverken UDP, JSON eller brugergrænsefladen.
-/// </summary>
+// Beregner resultatet af en gennemført session. Analysen kører først, når sessionen er
+// afsluttet (FR-08 og FR-09), og den kender hverken UDP, JSON eller brugergrænsefladen.
 public static class SessionAnalyzer
 {
-    /// <summary>Over denne andel datagab er et resultat misvisende frem for upræcist (NFR-R-02).</summary>
+    // Over denne andel datagab er et resultat misvisende frem for upræcist (NFR-R-02).
     public const double MaxGapRatio = 0.25;
 
-    /// <summary>Grænse for pakketab, hvor datagrundlaget skal markeres (NFR-R-01).</summary>
+    // Grænse for pakketab, hvor datagrundlaget skal markeres (NFR-R-01).
     public const double MaxLossRatio = 0.01;
 
-    /// <summary>Længste tilladte tid fra afslutning til visning af feedback (NFR-P-01).</summary>
+    // Længste tilladte tid fra afslutning til visning af feedback (NFR-P-01).
     public const double MaxFeedbackSeconds = 10.0;
 
-    /// <summary>
-    /// To positionsmålinger tættere end dette på hinanden stammer fra samme kamerabillede.
-    /// Et kamera, der leverer hurtigere end 125 billeder i sekundet, ville blive slået
-    /// sammen — det er langt over, hvad opstillingen bruger.
-    /// </summary>
+    // To positionsmålinger tættere end dette på hinanden stammer fra samme kamerabillede.
+    // Et kamera, der leverer hurtigere end 125 billeder i sekundet, ville blive slået
+    // sammen — det er langt over, hvad opstillingen bruger.
     public const double SameCameraFrameSeconds = 0.008;
 
     public static AnalysisResult Analyze(
@@ -73,7 +69,7 @@ public static class SessionAnalyzer
         result.OrientationSamples = working.Count(m => m.HasOrientation);
         result.ContactForceSamples = working.Count(m => m.Pressure.HasValue);
 
-        // --- datagrundlagets kvalitet ---
+        // datagrundlagets kvalitet
         var gaps = GapDetector.Detect(measurements, startedAt, endedAt);
         result.Gaps = gaps.Gaps;
         result.GapCount = gaps.Gaps.Count;
@@ -86,10 +82,10 @@ public static class SessionAnalyzer
         result.ValidDuration = TimeSpan.FromSeconds(
             Math.Max(0, result.Duration.TotalSeconds - gaps.TotalGapSeconds));
 
-        // --- bevægelsen i sig selv ---
+        // bevægelsen i sig selv
         ComputeMovement(positions, result, startedAt);
 
-        // --- kontaktkraft (FR-11, hvis den er realiseret) ---
+        // kontaktkraft (FR-11, hvis den er realiseret)
         var forces = working.Where(m => m.Pressure.HasValue)
                             .Select(m => m.Pressure!.Value).ToList();
         if (forces.Count > 0)
@@ -98,7 +94,7 @@ public static class SessionAnalyzer
             result.MaxContactForceN = forces.Max();
         }
 
-        // --- afvigelse fra referenceruten ---
+        // afvigelse fra referenceruten
         if (route is { IsUsable: true } && positions.Count > 0)
         {
             var deviations = RouteComparer.Compare(working, route, startedAt);
@@ -269,7 +265,7 @@ public static class SessionAnalyzer
         result.Notes.Add("Resultatet beskriver udførelsen. Det afgør ikke klinisk kompetence; der findes ingen beståelsesgrænse i denne version (W-01).");
     }
 
-    /// <summary>Tekstopsummering til rapporten og til eksport.</summary>
+    // Tekstopsummering til rapporten og til eksport.
     public static string Format(AnalysisResult r)
     {
         // En session, der ikke kan vurderes, får heller ingen resultater i teksten (NFR-R-02),

@@ -2,43 +2,20 @@ using TrainingSystem.PC.Models;
 
 namespace TrainingSystem.PC.Services;
 
-/// <summary>
-/// Finder perioder uden gyldige målinger (FR-10) og opgør, hvor stor en andel af
-/// sessionen der mangler (NFR-R-02) og hvor mange pakker der er gået tabt (NFR-R-01).
-///
-/// Der skelnes mellem to ting, som er lette at blande sammen:
-///
-/// <para><b>Pakketab</b> er beskeder, der aldrig nåede frem. Det ses på huller i
-/// løbenummeret og hører til transporten. Det opgøres pr. datastrøm, fordi hver
-/// afsender tæller sit eget løbenummer op.</para>
-///
-/// <para><b>Datagab</b> er perioder uden en gyldig måling af et bestemt signal. Det kan
-/// skyldes pakketab, men oftest skyldes det, at sensoren ikke havde noget at give:
-/// Pi'en sender "quat": null, når rotationen ikke kunne læses, og "pos": null, når
-/// probemarkøren er dækket. Beskeden kom frem; målingen fandtes bare ikke.</para>
-///
-/// Sondringen betyder noget for NFR-R-02: en session kan have nul pakketab og alligevel
-/// være ubrugelig, fordi markøren var dækket det halve af tiden.
-/// </summary>
 public static class GapDetector
 {
-    /// <summary>
-    /// Længste tilladte afstand mellem to gyldige målinger af samme signal, før det
-    /// tæller som et gab. Pi'en sender med 45 Hz, altså ca. hvert 22. ms, og kameraet
-    /// leverer langsommere end det. Grænsen er sat, så kameraets egen takt og
-    /// almindelig jitter ikke registreres som huller.
-    /// </summary>
+    // Længste tilladte afstand mellem to gyldige målinger af samme signal, før det
+    // tæller som et gab. Pi'en sender med 45 Hz, altså ca. hvert 22. ms, og kameraet
+    // leverer langsommere end det. Grænsen er sat, så kameraets egen takt og almindelig jitter ikke registreres som huller.
     public const double MaxSampleIntervalSeconds = 0.20;
 
-    /// <summary>
-    /// Kommer der slet ingen beskeder i så lang tid, er forbindelsen afbrudt (NFR-R-02).
-    /// Det adskiller sig fra en dækket markør: dér sender Pi'en stadig, bare med "pos": null.
-    /// Et sekund svarer til ca. 45 tabte beskeder i træk, hvilket almindeligt pakketab
-    /// på et lokalt netværk ikke giver.
-    /// </summary>
+    // Kommer der slet ingen beskeder i så lang tid, er forbindelsen afbrudt (NFR-R-02).
+    // Det adskiller sig fra en dækket markør: dér sender Pi'en stadig, bare med "pos": null.
+    // Et sekund svarer til ca. 45 tabte beskeder i træk, hvilket almindeligt pakketab
+    // på et lokalt netværk ikke giver.
     public const double ConnectionTimeoutSeconds = 1.0;
 
-    /// <summary>Pakketab for én datastrøm, opgjort på løbenumrene.</summary>
+    // Pakketab for én datastrøm, opgjort på løbenumrene.
     public sealed class StreamLoss
     {
         public string Stream { get; set; } = "";
@@ -56,11 +33,11 @@ public static class GapDetector
         public double GapRatio { get; set; }
         public List<MeasurementSource> SourcesWithoutData { get; } = new();
 
-        /// <summary>Sand, hvis der var mindst én periode helt uden beskeder.</summary>
+        // Sand, hvis der var mindst én periode helt uden beskeder.
         public bool ConnectionLost { get; set; }
         public double ConnectionLossSeconds { get; set; }
 
-        /// <summary>Antal huller i løbenumrene, registreret som datagab.</summary>
+        // Antal huller i løbenumrene, registreret som datagab.
         public int PacketLossGapCount { get; set; }
 
         public double MaxLossRatio => Loss.Count == 0 ? 0 : Loss.Max(l => l.Ratio);
@@ -160,16 +137,11 @@ public static class GapDetector
         return report;
     }
 
-    /// <summary>
-    /// Tæller huller i løbenumrene pr. datastrøm. Et løbenummer, der starter forfra,
-    /// betyder at afsenderen er genstartet midt i sessionen. Det er ikke tab, men det
-    /// skal fremgå, fordi tallene før og efter ikke hører til samme forløb.
-    /// </summary>
-    /// <summary>
-    /// Finder perioder, hvor der slet ikke kom beskeder (NFR-R-02). Ved en dækket markør
-    /// eller en sensor uden data kommer beskederne stadig, så det fanges ikke her.
-    /// Tiden måles mellem beskedernes egne tidsstempler, som alle kommer fra samme ur.
-    /// </summary>
+    // Tæller huller i løbenumrene pr. datastrøm. Et løbenummer, der starter forfra,
+    // betyder at afsenderen er genstartet midt i sessionen. Det er ikke tab, men det skal fremgå, fordi tallene før og efter ikke hører til samme forløb.
+    // Finder perioder, hvor der slet ikke kom beskeder (NFR-R-02). Ved en dækket markør
+    // eller en sensor uden data kommer beskederne stadig, så det fanges ikke her.
+    // Tiden måles mellem beskedernes egne tidsstempler, som alle kommer fra samme ur.
     private static void DetectConnectionLoss(IReadOnlyList<SensorMessage> measurements, GapReport report)
     {
         var ordered = measurements
@@ -256,11 +228,9 @@ public static class GapDetector
         }
     }
 
-    /// <summary>
-    /// Finder den forklaring, afsenderen gav, mens hullet stod på. Pi'en sender fortsat
-    /// beskeder under en okklusion — de har bare "pos": null og en track_status, der
-    /// siger hvorfor.
-    /// </summary>
+    // Finder den forklaring, afsenderen gav, mens hullet stod på. Pi'en sender fortsat
+    // beskeder under en okklusion — de har bare "pos": null og en track_status, der
+    // siger hvorfor.
     private static string? StatusInsideGap(
         IReadOnlyList<SensorMessage> measurements, DateTimeOffset from, DateTimeOffset to)
     {
@@ -281,17 +251,13 @@ public static class GapDetector
         _ => false
     };
 
-    /// <summary>
-    /// Tidspunktet for selve målingen. For positionen er det kameraets billedtidspunkt
-    /// og ikke tidspunktet for den besked, den blev sendt med.
-    /// </summary>
+    // Tidspunktet for selve målingen. For positionen er det kameraets billedtidspunkt
+    // og ikke tidspunktet for den besked, den blev sendt med.
     public static DateTimeOffset TimeOf(SensorMessage m, MeasurementSource signal) =>
         signal == MeasurementSource.Position ? m.PositionTimestampUtc : m.EffectiveTimestampUtc;
 
-    /// <summary>
-    /// Hvilket signal en besked bærer. En samlet besked fra Pi'en bærer flere; her
-    /// vælges det vigtigste, og resultatet bruges kun til visning.
-    /// </summary>
+    // Hvilket signal en besked bærer. En samlet besked fra Pi'en bærer flere; her
+    // vælges det vigtigste, og resultatet bruges kun til visning.
     public static MeasurementSource SourceOf(SensorMessage m)
     {
         if (string.Equals(m.Type, "position", StringComparison.OrdinalIgnoreCase)) return MeasurementSource.Position;
@@ -302,7 +268,7 @@ public static class GapDetector
         return MeasurementSource.Unknown;
     }
 
-    /// <summary>Kort beskrivelse af, hvad en besked indeholdt. Bruges i målingstabellen.</summary>
+    // Kort beskrivelse af, hvad en besked indeholdt. Bruges i målingstabellen.
     public static string Describe(SensorMessage m)
     {
         var parts = new List<string>();

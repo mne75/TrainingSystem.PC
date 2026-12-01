@@ -2,14 +2,10 @@ using TrainingSystem.PC.Models;
 
 namespace TrainingSystem.PC.Services;
 
-/// <summary>
-/// Sammenligner den udførte rute med referenceruten (FR-01 og FR-09).
-///
-/// Afvigelsen er den korteste afstand fra et målt punkt til referenceruten som kurve,
-/// ikke til det nærmeste rutepunkt. Forskellen betyder noget: måler man til nærmeste
-/// punkt, får man en afvigelse, der svinger med, hvor tæt rutens punkter ligger,
-/// og ikke med, hvor langt brugeren reelt var fra ruten.
-/// </summary>
+// Sammenligner den udførte rute med referenceruten (FR-01 og FR-09).
+// Afvigelsen er den korteste afstand fra et målt punkt til referenceruten som kurve,
+// ikke til det nærmeste rutepunkt. Forskellen betyder noget: måler man til nærmeste
+// punkt, får man en afvigelse, der svinger med, hvor tæt rutens punkter ligger, og ikke med, hvor langt brugeren reelt var fra ruten.    
 public static class RouteComparer
 {
     public static List<DeviationSample> Compare(
@@ -41,7 +37,7 @@ public static class RouteComparer
         return result;
     }
 
-    /// <summary>Korteste afstand fra et punkt til den polylinje, rutepunkterne danner.</summary>
+    // Korteste afstand fra et punkt til den polylinje, rutepunkterne danner.
     public static double DistanceToRoute(double x, double y, IReadOnlyList<RoutePoint> points)
     {
         if (points.Count == 0) return double.NaN;

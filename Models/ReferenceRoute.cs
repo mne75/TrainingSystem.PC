@@ -2,41 +2,35 @@ using System.Text.Json.Serialization;
 
 namespace TrainingSystem.PC.Models;
 
-/// <summary>
-/// Et punkt på en referencerute. Koordinaterne er i samme enhed som de målte
-/// positioner (mm i bordets plan efter kalibrering af kameraopstillingen).
-/// </summary>
+// Et punkt på en referencerute. Koordinaterne er i samme enhed som de målte
+// positioner (mm i bordets plan efter kalibrering af kameraopstillingen).
 public sealed class RoutePoint
 {
     public int Index { get; set; }
     public double XMm { get; set; }
     public double YMm { get; set; }
 
-    /// <summary>Sekunder fra sessionens start, da punktet blev registreret.</summary>
+    // Sekunder fra sessionens start, da punktet blev registreret.
     public double OffsetSeconds { get; set; }
 }
 
-/// <summary>
-/// Referencerute (FR-06). Ruten vælges af supervisor inden sessionen starter og er
-/// det, den udførte rute sammenlignes med efter sessionen.
-/// Korridoren hører til ruten, fordi den er en egenskab ved øvelsen og ikke ved systemet.
-/// </summary>
+// Referencerute (FR-06). Ruten vælges af supervisor inden sessionen starter og er
+// det, den udførte rute sammenlignes med efter sessionen.
+// Korridoren hører til ruten, fordi den er en egenskab ved øvelsen og ikke ved systemet.
 public sealed class ReferenceRoute
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "Uden navn";
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
 
-    /// <summary>Tilladt afstand fra ruten i mm. Se NFR-R-03 for sammenhængen med måleusikkerheden.</summary>
+    // Tilladt afstand fra ruten i mm. Se NFR-R-03 for sammenhængen med måleusikkerheden.
     public double CorridorMm { get; set; } = DefaultCorridorMm;
 
     public List<RoutePoint> Points { get; set; } = new();
 
-    /// <summary>
-    /// Startværdi, ikke et fastlagt krav. Korridoren skal være mindst to til tre gange
-    /// måleusikkerheden i NFR-R-03 (5 mm i billedplanet), ellers måler systemet sit eget
-    /// støjgulv frem for brugerens præstation. Justér efter systemtest SyT-02.
-    /// </summary>
+    // Startværdi, ikke et fastlagt krav. Korridoren skal være mindst to til tre gange
+    // måleusikkerheden i NFR-R-03 (5 mm i billedplanet), ellers måler systemet sit eget
+    // støjgulv frem for brugerens præstation. Justér efter systemtest SyT-02.
     public const double DefaultCorridorMm = 15.0;
 
     [JsonIgnore]
@@ -44,11 +38,9 @@ public sealed class ReferenceRoute
 
     public override string ToString() => $"{Name} ({Points.Count} punkter, korridor {CorridorMm:F0} mm)";
 
-    /// <summary>
-    /// Opretter en referencerute ud fra positionsmålingerne i en gennemført session (FR-07).
-    /// Punkterne tyndes ud, så en rute ikke fylder mere end nødvendigt; formen bevares,
-    /// fordi der kun fjernes punkter, der ligger tæt på det foregående.
-    /// </summary>
+    // Opretter en referencerute ud fra positionsmålingerne i en gennemført session (FR-07).
+    // Punkterne tyndes ud, så en rute ikke fylder mere end nødvendigt; formen bevares,
+    // fordi der kun fjernes punkter, der ligger tæt på det foregående.
     public static ReferenceRoute FromMeasurements(
         string name,
         IReadOnlyList<SensorMessage> measurements,

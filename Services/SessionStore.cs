@@ -4,11 +4,7 @@ using TrainingSystem.PC.Models;
 
 namespace TrainingSystem.PC.Services;
 
-/// <summary>
-/// Lagring af sessioner og referenceruter (FR-05 og FR-06). Alt ligger lokalt på pc'en
-/// som JSON. Ingen målinger forlader maskinen, og en gemt fil indeholder ingen
-/// personhenførbare oplysninger.
-/// </summary>
+// Lagring af sessioner og referenceruter (FR-05 og FR-06). Alt ligger lokalt på pc'en som JSON. Ingen målinger forlader maskinen, og en gemt fil indeholder ingen personhenførbare oplysninger.
 public static class SessionStore
 {
     private static readonly JsonSerializerOptions Options = new()
@@ -23,8 +19,7 @@ public static class SessionStore
     public static string SessionsFolder => Path.Combine(RootFolder, "Sessions");
     public static string RoutesFolder => Path.Combine(RootFolder, "ReferenceRoutes");
 
-    // ---------------- sessioner ----------------
-
+    //  sessioner 
     public static string SaveSession(SessionRecord session)
     {
         Directory.CreateDirectory(SessionsFolder);
@@ -40,16 +35,15 @@ public static class SessionStore
                ?? throw new InvalidDataException("Filen indeholder ikke en gyldig session.");
     }
 
-    // ---------------- referenceruter ----------------
-
-    public static string SaveRoute(ReferenceRoute route)
+    // referenceruter
+        public static string SaveRoute(ReferenceRoute route)
     {
         Directory.CreateDirectory(RoutesFolder);
         string path = Path.Combine(RoutesFolder, SafeFileName(route.Name) + "_" + route.Id[..8] + ".json");
         return SaveRoute(route, path);
     }
 
-    /// <summary>Gemmer ruten på en sti, brugeren selv har valgt.</summary>
+    // Gemmer ruten på en sti, brugeren selv har valgt.
     public static string SaveRoute(ReferenceRoute route, string path)
     {
         File.WriteAllText(path, JsonSerializer.Serialize(route, Options));
