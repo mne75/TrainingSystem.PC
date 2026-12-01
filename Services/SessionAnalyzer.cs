@@ -272,7 +272,12 @@ public static class SessionAnalyzer
     /// <summary>Tekstopsummering til rapporten og til eksport.</summary>
     public static string Format(AnalysisResult r)
     {
+        // En session, der ikke kan vurderes, får heller ingen resultater i teksten (NFR-R-02),
+        // ligesom kortene og graferne. Værdierne ligger stadig i den gemte session.
+        const string Hidden = "vises ikke, sessionen kan ikke vurderes";
+
         string Fmt(double? v, string unit = "") =>
+            !r.MayShowFeedback ? Hidden :
             v.HasValue ? $"{v.Value:F2}{(unit.Length > 0 ? " " + unit : "")}" : "ikke tilgængelig";
 
         var lines = new List<string>
@@ -286,7 +291,7 @@ public static class SessionAnalyzer
             "FEEDBACK (FR-09)",
             $"  Middelafvigelse:        {Fmt(r.MeanDeviationMm, "mm")}",
             $"  Største afvigelse:      {Fmt(r.MaxDeviationMm, "mm")}",
-            $"  Andel af tid i korridor: {(r.TimeInCorridorRatio.HasValue ? $"{r.TimeInCorridorRatio.Value * 100:F1} %" : "ikke tilgængelig")}",
+            $"  Andel af tid i korridor: {(r.MayShowFeedback && r.TimeInCorridorRatio.HasValue ? $"{r.TimeInCorridorRatio.Value * 100:F1} %" : Fmt(null))}",
             $"  Varighed:               {r.Duration.TotalSeconds:F1} s",
             $"  Bevægelsesjævnhed (CV): {Fmt(r.SmoothnessSpeedCv)}",
             "",

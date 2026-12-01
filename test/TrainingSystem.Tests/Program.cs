@@ -493,11 +493,27 @@ Check("SyT-04/3: afbrydelsen står som datagab",
 Check("SyT-04/3: modtagne data bevaret", rWifi.TotalMessages == wifi.Count, $"{rWifi.TotalMessages}");
 Check("SyT-04/3: ingen feedback", !rWifi.MayShowFeedback);
 
+// Analyseteksten må heller ikke vise resultatet (NFR-R-02). Værdierne er beregnet, men skjult.
+string wifiText = SessionAnalyzer.Format(rWifi);
+string ResultLine(string text, string label) =>
+    text.Split(Environment.NewLine).First(l => l.TrimStart().StartsWith(label));
+string[] hiddenLabels = { "Middelafvigelse", "Største afvigelse", "Andel af tid i korridor", "Bevægelsesjævnhed",
+                          "Vejlængde", "Forskydning", "Middelhastighed", "Middel kontaktkraft", "Maks. kontaktkraft" };
+Check("SyT-04/3: resultaterne er beregnet", rWifi.MeanDeviationMm.HasValue && rWifi.TimeInCorridorRatio.HasValue);
+Check("SyT-04/3: analyseteksten viser ingen resultater",
+      hiddenLabels.All(l => ResultLine(wifiText, l).EndsWith("vises ikke, sessionen kan ikke vurderes")));
+Check("SyT-04/3: analyseteksten viser stadig datagrundlaget",
+      ResultLine(wifiText, "Afbrudt forbindelse").Contains("ja") &&
+      ResultLine(wifiText, "Modtagne pakker").Contains(wifi.Count.ToString()));
+
 // SyT-04, session 1: markøren dækket i 3 s. Beskederne kommer stadig, så det er et
 // datagab i positionen, ikke en afbrudt forbindelse, og sessionen kan vurderes.
 var cover = PiSession(60, covered: s => s >= 20 && s < 23);
 var rCover = SessionAnalyzer.Analyze(start, start.AddSeconds(60), cover, route);
 Check("SyT-04/1: dækket markør er ikke afbrudt forbindelse", !rCover.ConnectionLost);
+Check("SyT-04/1: analyseteksten viser resultaterne",
+      ResultLine(SessionAnalyzer.Format(rCover), "Middelafvigelse").EndsWith("mm") &&
+      ResultLine(SessionAnalyzer.Format(rCover), "Andel af tid i korridor").EndsWith("%"));
 Check("SyT-04/1: sessionen kan vurderes", rCover.Status == SessionStatus.Completed, rCover.StatusReason);
 var coverGap = rCover.Gaps.FirstOrDefault(g => g.Source == MeasurementSource.Position);
 Check("SyT-04/1: gabet har varighed og årsag",
